@@ -166,12 +166,15 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
 .whint{min-height:22px;font-weight:800;color:var(--gorse);font-size:15px;text-align:center}
 
 /* ---------- Arrows ---------- */
-.ar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
-.ar svg{overflow:visible;display:block}
-.ar .pc{cursor:pointer;transition:transform .5s cubic-bezier(.5,0,.9,.4),opacity .5s}
-.ar .pc.bump{transition:transform .1s ease-out}
-.ar .pc.blocker path,.ar .pc.blocker line{stroke:#ff5a4f}
-.ar .pc.hint{animation:hintp .5s ease-in-out 3}
+.ar{position:absolute;inset:0;overflow:hidden}
+.ar svg{display:block}
+.arpanel{fill:#fbf1d8;stroke:#fbf1d8;stroke-linejoin:round;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
+.lane .lb{fill:none;stroke:#0a3442;stroke-linejoin:round;stroke-linecap:butt}
+.lane .lh{fill:#0a3442;stroke:#0a3442;stroke-linejoin:round}
+.lane.go .lb{stroke:#137a8c}.lane.go .lh{fill:#137a8c;stroke:#137a8c}
+.lane.hot .lb{stroke:#e4473c}.lane.hot .lh{fill:#e4473c;stroke:#e4473c}
+.lane.hint{animation:hintp .5s ease-in-out 3}
+.lane.hint .lb{stroke:#d98e00}.lane.hint .lh{fill:#d98e00;stroke:#d98e00}
 @keyframes hintp{50%{opacity:.35}}
 
 /* ---------- Sorting (bottles & crates) ---------- */
@@ -342,7 +345,7 @@ const PUZ = {
   word: { title: 'Word Riddle', icon: '🔤', make: (...a) => Wordle(...a),
     how: 'Guess the hidden five-letter word in six tries. Green means right letter, right place. Yellow means the letter is in the word but somewhere else. Grey means it is not in the word.' },
   arrows: { title: 'Lane Escape', icon: '➡️', make: (...a) => Arrows(...a),
-    how: 'Tap an arrow to send it sliding off the board. It only escapes if nothing is in its way. Bump into another arrow and you lose a heart. You have three hearts.' },
+    how: 'Every lane has an arrow at its head. Tap a lane and it slides out the way its arrow points, its tail following behind. It only escapes if nothing is in its way. Bump into another lane and you lose a heart. You have three hearts.' },
   water: { title: 'River Pour', icon: '🧪', make: (st, lv, api) => SortGame(st, lv, api, 'water'),
     how: 'Tap a bottle, then tap another to pour. You can only pour onto the same colour or into an empty bottle. Finish with every bottle holding one colour.' },
   mahjong: { title: 'Tavern Tiles', icon: '🀄', make: (...a) => Mahjong(...a),
@@ -916,96 +919,213 @@ function Wordle(stage, level, api) {
 }
 
 /* ======================================================================
-   PUZZLE 3: Lane Escape (tap arrows off the board)
+   PUZZLE 3: Lane Escape — a maze of bent lanes packed into a shape.
+   Tap a lane and it slides out head-first along its arrow, the body
+   following behind like a snake. It escapes only if the way ahead is clear.
    ====================================================================== */
-function Arrows(stage, level, api) {
-  const N = [5, 6, 7, 8][Math.min(level, 3)];
-  const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1];
-  const COLORS = ['#f5b700', '#4fc1d9', '#ff7a6b', '#8fd36a', '#c59bff', '#ffffff'];
-  let pieces, hearts, busy = false;
-  const wrap = el('div', 'ar'); stage.appendChild(wrap);
-  const svg = document.createElementNS(SVGNS, 'svg'); wrap.appendChild(svg);
-  // Build backwards: each new arrow must have a clear path among arrows already placed,
-  // so removing them in reverse order always works.
-  function gen() {
-    const g = new Array(N * N).fill(-1), ps = [];
-    for (const idx of shuffle([...Array(N * N).keys()])) {
-      if (g[idx] >= 0) continue;
-      const r = Math.floor(idx / N), c = idx % N;
+const LANE_SHAPES = {
+  heart: (x, y) => { const X = x * 1.16, Y = -y * 1.16 + .14; const a = X * X + Y * Y - 1; return a * a * a - X * X * Y * Y * Y <= 0; },
+  round: (x, y) => x * x + y * y <= 1.04,
+  diamond: (x, y) => Math.abs(x) + Math.abs(y) <= 1.08,
+  pasty: (x, y) => { if (y > .8) return false; const v = (y - .8) / 1.4; return x * x + v * v <= 1.04; },
+};
+const LDR = [-1, 0, 1, 0], LDC = [0, 1, 0, -1];
+
+// Build backwards: every new lane needs a clear run from its head to the edge
+// past the lanes already placed, so removing lanes newest-first always works.
+function genLanes(R, C, inside, maxLen, turn) {
+  const g = new Int16Array(R * C).fill(-1);          // -1 empty, -2 outside, else lane id
+  const rayMax = new Int16Array(R * C).fill(-1);     // newest lane whose escape run crosses the cell
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (!inside(r, c)) g[r * C + c] = -2;
+  const lanes = [];
+  const free = (r, c) => r >= 0 && c >= 0 && r < R && c < C && g[r * C + c] === -1;
+  for (const idx of shuffle([...Array(R * C).keys()])) {
+    if (g[idx] !== -1) continue;
+    const hr = Math.floor(idx / C), hc = idx % C;
+    for (const d of shuffle([0, 1, 2, 3])) {
+      const ray = new Set(); let r = hr, c = hc, ok = true;
+      while (true) { r += LDR[d]; c += LDC[d]; if (r < 0 || c < 0 || r >= R || c >= C) break; if (g[r * C + c] >= 0) { ok = false; break; } ray.add(r * C + c); }
+      if (!ok) continue;
+      const back = (d + 2) % 4;
+      if (!free(hr + LDR[back], hc + LDC[back]) || ray.has((hr + LDR[back]) * C + hc + LDC[back])) continue;
+      const cells = [[hr, hc]], used = new Set([idx]);
+      const want = Math.max(2, maxLen - rnd(Math.ceil(maxLen * .6)));
+      let bd = back, cr = hr, cc = hc;
+      while (cells.length < want) {
+        const opts = [];
+        if (cells.length > 1 && Math.random() < turn) { const side = Math.random() < .5 ? 1 : 3; opts.push((bd + side) % 4, (bd + 4 - side) % 4, bd); }
+        else opts.push(bd, ...shuffle([(bd + 1) % 4, (bd + 3) % 4]));
+        let moved = false;
+        for (const nd of opts) {
+          const nr = cr + LDR[nd], nc = cc + LDC[nd], k = nr * C + nc;
+          if (!free(nr, nc) || ray.has(k) || used.has(k)) continue;
+          cells.push([nr, nc]); used.add(k); cr = nr; cc = nc; bd = nd; moved = true; break;
+        }
+        if (!moved) break;
+      }
+      const id = lanes.length;
+      lanes.push({ cells, d });
+      cells.forEach(([a, b]) => g[a * C + b] = id);
+      ray.forEach(k => rayMax[k] = id);
+      break;
+    }
+  }
+  // Fill leftover holes by stretching a neighbouring lane's tail into them,
+  // as long as no newer lane needs that cell for its escape run.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let k = 0; k < R * C; k++) {
+      if (g[k] !== -1) continue;
+      const r = Math.floor(k / C), c = k % C;
       for (const d of shuffle([0, 1, 2, 3])) {
-        let rr = r, cc = c, ok = true;
-        while (true) { rr += DR[d]; cc += DC[d]; if (rr < 0 || cc < 0 || rr >= N || cc >= N) break; if (g[rr * N + cc] >= 0) { ok = false; break; } }
-        if (!ok) continue;
-        const want = 1 + rnd(level >= 2 ? 4 : 3), cells = [[r, c]];
-        for (let k = 1; k < want; k++) { const br = r - DR[d] * k, bc = c - DC[d] * k; if (br < 0 || bc < 0 || br >= N || bc >= N || g[br * N + bc] >= 0) break; cells.push([br, bc]); }
-        const id = ps.length; ps.push({ cells, d, color: COLORS[rnd(COLORS.length)], gone: false });
-        cells.forEach(([a, b]) => g[a * N + b] = id);
-        break;
+        const nr = r + LDR[d], nc = c + LDC[d];
+        if (nr < 0 || nc < 0 || nr >= R || nc >= C) continue;
+        const id = g[nr * C + nc]; if (id < 0) continue;
+        const L = lanes[id], t = L.cells[L.cells.length - 1];
+        if (t[0] !== nr || t[1] !== nc || rayMax[k] >= id || L.cells.length >= maxLen + 4) continue;
+        L.cells.push([r, c]); g[k] = id; changed = true; break;
       }
     }
-    return ps;
   }
-  function grid() { const g = new Array(N * N).fill(-1); pieces.forEach((p, i) => { if (!p.gone) p.cells.forEach(([r, c]) => g[r * N + c] = i); }); return g; }
-  function blocker(p, g) { let [r, c] = p.cells[0]; while (true) { r += DR[p.d]; c += DC[p.d]; if (r < 0 || c < 0 || r >= N || c >= N) return -1; if (g[r * N + c] >= 0) return g[r * N + c]; } }
-  function newGame() { pieces = gen(); hearts = 3; busy = false; render(); status(); }
-  const status = () => { const left = pieces.filter(p => !p.gone).length; api.status(`${'❤️'.repeat(hearts)}${'🤍'.repeat(3 - hearts)} &nbsp;${left} left`); };
-  let cell = 40, size = 200;
+  return lanes;
+}
+
+function Arrows(stage, level, api) {
+  const lv = Math.min(level, 3);
+  const C = [8, 10, 12, 14][lv], R = Math.round(C * 1.25), MAXLEN = [6, 8, 10, 12][lv], TURN = [.35, .4, .45, .5][lv];
+  const wrap = el('div', 'ar'); stage.appendChild(wrap);
+  const svg = document.createElementNS(SVGNS, 'svg'); wrap.appendChild(svg);
+  let lanes, owner, shapeFn, hearts, cell = 24, ox = 0, oy = 0, raf = 0, ended = false;
+  const anims = new Map();
+
+  function newGame() {
+    const names = Object.keys(LANE_SHAPES), shape = shapeFn = LANE_SHAPES[names[rnd(names.length)]];
+    const inside = (r, c) => shape((c + .5) / C * 2 - 1, (r + .5) / R * 2 - 1);
+    let best = null;
+    for (let t = 0; t < 4; t++) { const ls = genLanes(R, C, inside, MAXLEN, TURN); if (!best || ls.length > best.length) best = ls; }
+    lanes = best.map(l => ({ ...l, gone: false, moving: false }));
+    owner = new Int16Array(R * C).fill(-1);
+    lanes.forEach((l, i) => l.cells.forEach(([r, c]) => owner[r * C + c] = i));
+    hearts = 3; ended = false; anims.clear();
+    render(); status();
+  }
+  const status = () => { const left = lanes.filter(p => !p.gone).length; api.status(`${'❤️'.repeat(hearts)}${'🤍'.repeat(3 - hearts)} &nbsp;${left} left`); };
+
+  // Track: tail -> head cell centres, then straight on past the edge of the screen.
+  function track(l) {
+    const pts = [];
+    for (let k = l.cells.length - 1; k >= 0; k--) { const [r, c] = l.cells[k]; pts.push([ox + (c + .5) * cell, oy + (r + .5) * cell]); }
+    const h = pts[pts.length - 1], far = (R + C + l.cells.length + 4) * cell;
+    pts.push([h[0] + LDC[l.d] * far, h[1] + LDR[l.d] * far]);
+    const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    return { pts, cum, L: (l.cells.length - 1) * cell };
+  }
+  function at(T, s) {
+    let k = 1; while (k < T.pts.length - 1 && T.cum[k] < s) k++;
+    const a = T.pts[k - 1], b = T.pts[k], seg = T.cum[k] - T.cum[k - 1] || 1, f = (s - T.cum[k - 1]) / seg;
+    return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, k, dx: (b[0] - a[0]) / seg, dy: (b[1] - a[1]) / seg };
+  }
+  function draw(i, s) {
+    const l = lanes[i], T = l.T, A = at(T, s), B = at(T, s + T.L);
+    let d = `M${A.x.toFixed(1)} ${A.y.toFixed(1)}`;
+    for (let k = A.k; k < B.k; k++) d += `L${T.pts[k][0].toFixed(1)} ${T.pts[k][1].toFixed(1)}`;
+    d += `L${B.x.toFixed(1)} ${B.y.toFixed(1)}`;
+    l.body.setAttribute('d', d);
+    const tip = cell * .34, back = cell * .02, w = cell * .24;
+    const tx = B.x + B.dx * tip, ty = B.y + B.dy * tip, bx = B.x - B.dx * back, by = B.y - B.dy * back;
+    l.head.setAttribute('d', `M${tx.toFixed(1)} ${ty.toFixed(1)}L${(bx - B.dy * w).toFixed(1)} ${(by + B.dx * w).toFixed(1)}L${(bx + B.dy * w).toFixed(1)} ${(by - B.dx * w).toFixed(1)}Z`);
+  }
+
   function render() {
+    cancelAnimationFrame(raf); raf = 0;
+    anims.forEach((a, i) => { lanes[i].moving = false; if (lanes[i].gone) lanes[i].g = null; }); anims.clear();
     const W = stage.clientWidth, H = stage.clientHeight;
-    cell = Math.max(12, Math.floor(Math.min(W, H - 8, 520) / N)); size = cell * N;
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`); svg.setAttribute('width', size); svg.setAttribute('height', size);
-    let h = `<rect x="0" y="0" width="${size}" height="${size}" rx="${cell * .3}" fill="rgba(255,255,255,.06)"/>`;
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) h += `<circle cx="${(c + .5) * cell}" cy="${(r + .5) * cell}" r="${cell * .06}" fill="rgba(255,255,255,.18)"/>`;
-    svg.innerHTML = h;
-    pieces.forEach((p, i) => {
-      if (p.gone) return;
-      const g = document.createElementNS(SVGNS, 'g'); g.setAttribute('class', 'pc'); g.dataset.i = i;
-      const head = p.cells[0], tail = p.cells[p.cells.length - 1];
-      const hx = (head[1] + .5) * cell, hy = (head[0] + .5) * cell, tx = (tail[1] + .5) * cell, ty = (tail[0] + .5) * cell;
-      const dx = DC[p.d], dy = DR[p.d], sw = cell * .3, L = cell * .36, Wd = cell * .32;
-      const minR = Math.min(head[0], tail[0]), maxR = Math.max(head[0], tail[0]), minC = Math.min(head[1], tail[1]), maxC = Math.max(head[1], tail[1]);
-      const tipX = hx + dx * L, tipY = hy + dy * L, bx = hx - dx * cell * .08, by = hy - dy * cell * .08;
-      g.innerHTML = `<rect x="${minC * cell}" y="${minR * cell}" width="${(maxC - minC + 1) * cell}" height="${(maxR - minR + 1) * cell}" fill="transparent"/>
-        <line x1="${tx - dx * cell * .3}" y1="${ty - dy * cell * .3}" x2="${hx}" y2="${hy}" stroke="${p.color}" stroke-width="${sw}" stroke-linecap="round"/>
-        <path d="M${tipX} ${tipY} L${bx - dy * Wd} ${by + dx * Wd} L${bx + dy * Wd} ${by - dx * Wd}Z" fill="${p.color}" stroke="${p.color}" stroke-width="${cell * .08}" stroke-linejoin="round"/>`;
-      g.addEventListener('click', () => tap(i, g));
+    cell = Math.max(12, Math.floor(Math.min((W - 20) / C, (H - 20) / R, 44)));
+    ox = Math.round((W - cell * C) / 2); oy = Math.round((H - cell * R) / 2);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H);
+    // Trace the shape's outline, grown by about a cell so every lane sits inside it.
+    const gx = 1 + .9 / C, gy = 1 + .9 / R, cy0 = .1, pts = [];
+    for (let a = 0; a < 240; a++) {
+      const th = a / 240 * Math.PI * 2, ux = Math.cos(th), uy = Math.sin(th);
+      const ins = t => shapeFn(ux * t / gx, (cy0 + uy * t) / gy);
+      let far = 0; for (let t = 0; t <= 2.2; t += .02) if (ins(t)) far = t;
+      for (let lo = far, hi = far + .02, k = 0; k < 10; k++) { const m = (lo + hi) / 2; if (ins(m)) lo = far = m; else hi = m; }
+      pts.push(`${(ox + (ux * far + 1) / 2 * C * cell).toFixed(1)},${(oy + (cy0 + uy * far + 1) / 2 * R * cell).toFixed(1)}`);
+    }
+    svg.innerHTML = `<polygon class="arpanel" points="${pts.join(' ')}" stroke-width="${(cell * .9).toFixed(1)}"/>`;
+    lanes.forEach((l, i) => {
+      if (l.gone) return;
+      const g = document.createElementNS(SVGNS, 'g'); g.setAttribute('class', 'lane');
+      g.innerHTML = `<path class="lb" stroke-width="${(cell * .13).toFixed(2)}"/><path class="lh" stroke-width="${(cell * .06).toFixed(2)}"/>`;
       svg.appendChild(g);
+      l.g = g; l.body = g.firstChild; l.head = g.lastChild; l.T = track(l);
+      draw(i, 0);
     });
   }
-  function tap(i, g) {
-    if (busy) return;
-    const p = pieces[i]; if (p.gone) return;
-    const gr = grid(), b = blocker(p, gr);
+
+  function animate(i, plan) {               // plan: [[toS, ms], ...] from s = 0
+    anims.set(i, { plan, step: 0, from: 0, t0: performance.now() });
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    raf = 0;
+    anims.forEach((a, i) => {
+      const [to, ms, ease] = a.plan[a.step], f = Math.min(1, (now - a.t0) / ms);
+      const e = ease === 'in' ? f * f : 1 - (1 - f) * (1 - f);
+      draw(i, a.from + (to - a.from) * e);
+      if (f >= 1) {
+        a.from = to; a.t0 = now; a.step++;
+        if (a.step >= a.plan.length) { anims.delete(i); a.plan.done && a.plan.done(); }
+      }
+    });
+    if (anims.size) raf = requestAnimationFrame(tick);
+  }
+
+  function blockerOf(l) {
+    let [r, c] = l.cells[0], dist = 0;
+    while (true) { r += LDR[l.d]; c += LDC[l.d]; if (r < 0 || c < 0 || r >= R || c >= C) return { b: -1, dist }; const o = owner[r * C + c]; if (o >= 0) return { b: o, dist }; dist++; }
+  }
+  function tap(i) {
+    const l = lanes[i]; if (!l || l.gone || l.moving || ended) return;
+    const { b, dist } = blockerOf(l);
+    l.moving = true;
     if (b < 0) {
-      p.gone = true;
-      g.style.transform = `translate(${DC[p.d] * size * 1.3}px,${DR[p.d] * size * 1.3}px)`; g.style.opacity = '0'; g.style.pointerEvents = 'none';
-      setTimeout(() => g.remove(), 550);
-      status();
-      if (pieces.every(q => q.gone)) api.win();
+      l.gone = true; l.cells.forEach(([r, c]) => owner[r * C + c] = -1);
+      l.g.classList.add('go'); status();
+      const total = l.T.L + (R + C + 2) * cell, plan = [[total, Math.min(900, 260 + total * .9), 'in']];
+      const g = l.g;
+      plan.done = () => { g.remove(); };
+      animate(i, plan);
+      if (lanes.every(q => q.gone)) { ended = true; setTimeout(() => api.win(), 650); }
       return;
     }
-    // bump: slide toward the blocker and back
-    busy = true;
-    let r = p.cells[0][0], c = p.cells[0][1], dist = 0;
-    while (true) { r += DR[p.d]; c += DC[p.d]; if (gr[r * N + c] >= 0) break; dist++; }
-    const bumpPx = dist * cell + cell * .12;
-    g.classList.add('bump');
-    g.style.transform = `translate(${DC[p.d] * bumpPx}px,${DR[p.d] * bumpPx}px)`;
-    const bg = svg.querySelector(`.pc[data-i="${b}"]`); if (bg) bg.classList.add('blocker');
-    setTimeout(() => { g.classList.remove('bump'); g.style.transition = 'transform .25s ease'; g.style.transform = ''; }, 120 + dist * 25);
-    setTimeout(() => {
-      g.style.transition = ''; if (bg) bg.classList.remove('blocker'); busy = false;
-      hearts--; status();
-      if (hearts <= 0) api.fail('Out of hearts', 'The lanes got tangled. Try a fresh set of signposts.', 'Try again', newGame);
-    }, 420 + dist * 25);
+    hearts = Math.max(0, hearts - 1); status();
+    l.g.classList.add('hot'); const bl = lanes[b]; bl.g && bl.g.classList.add('hot');
+    const reach = dist * cell + cell * .5, plan = [[reach, 90 + dist * 45, 'out'], [0, 260 + dist * 30, 'out']];
+    plan.done = () => {
+      l.moving = false; l.g.classList.remove('hot'); bl.g && bl.g.classList.remove('hot');
+      if (hearts <= 0 && !ended) { ended = true; api.fail('Out of hearts', 'The lanes got tangled. Try a fresh maze.', 'Try again', newGame); }
+    };
+    animate(i, plan);
   }
+  svg.addEventListener('click', e => {
+    const rc = svg.getBoundingClientRect(), x = e.clientX - rc.left - ox, y = e.clientY - rc.top - oy;
+    let c = Math.floor(x / cell), r = Math.floor(y / cell);
+    if (r < 0 || c < 0 || r >= R || c >= C) return;
+    let i = owner[r * C + c];
+    if (i < 0) {                            // forgiving taps: nearest lane cell next door
+      let bestD = 1e9;
+      for (let d = 0; d < 4; d++) { const nr = r + LDR[d], nc = c + LDC[d]; if (nr < 0 || nc < 0 || nr >= R || nc >= C) continue; const o = owner[nr * C + nc]; if (o < 0) continue; const dd = Math.hypot((nc + .5) * cell - x, (nr + .5) * cell - y); if (dd < bestD) { bestD = dd; i = o; } }
+    }
+    if (i >= 0) tap(i);
+  });
   function hint() {
-    const gr = grid(); const i = pieces.findIndex(p => !p.gone && blocker(p, gr) < 0);
-    const g = svg.querySelector(`.pc[data-i="${i}"]`); if (g) { g.classList.remove('hint'); void g.getBoundingClientRect(); g.classList.add('hint'); }
+    const i = lanes.findIndex(l => !l.gone && !l.moving && blockerOf(l).b < 0);
+    const g = i >= 0 && lanes[i].g; if (g) { g.classList.remove('hint'); void g.getBoundingClientRect(); g.classList.add('hint'); }
   }
-  api.tools([{ label: '💡 Hint', fn: hint }, { label: '↻ New board', fn: newGame }]);
+  api.tools([{ label: '💡 Hint', fn: hint }, { label: '↻ New maze', fn: newGame }]);
   newGame();
-  return { resize: render };
+  return { resize: render, destroy() { cancelAnimationFrame(raf); anims.clear(); } };
 }
 
 /* ======================================================================
