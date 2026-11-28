@@ -1,76 +1,85 @@
-"""Draws the home-screen icons: Granny Omi (brown hair in a bun, round glasses,
-raspberry cardigan) on a sea-blue tile. Same shapes as the #omiSym SVG in index.html."""
-from PIL import Image, ImageDraw
-import os
+"""Draws the home-screen icons: the Golden Pasty glowing on a sea-blue tile.
+Same pasty shape as drawPasty() in index.html (its 220x140 SVG coordinates are reused here)."""
+from PIL import Image, ImageDraw, ImageFilter
+import math, os
 
 S, SS = 1024, 2048                       # draw at 2x, then downsample for smooth edges
 img = Image.new('RGB', (SS, SS))
 d = ImageDraw.Draw(img)
-for y in range(SS):  # sea gradient
+for y in range(SS):                      # sea gradient
     t = y / SS
     d.line([(0, y), (SS, y)], fill=(int(10 + 20 * t), int(52 + 90 * t), int(66 + 80 * t)))
-for i in range(5):  # waves
-    y = 1520 + i * 104
-    for x in range(-120, SS + 120, 240):
-        d.arc([x, y - 60, x + 240, y + 60], 200, 340, fill=(230, 245, 242), width=16)
 
-K, CX, CY = 34, SS / 2, SS / 2 - 40   # symbol units -> pixels; symbol y=-20 sits near the centre
-P = lambda x, y: (CX + x * K, CY + (y + 20) * K)
-W = lambda w: max(1, int(w * K))
+K = 8.4                                  # pasty units -> pixels
+OX, OY = SS / 2 - 110 * K, SS / 2 - 86 * K
+P = lambda x, y: (OX + x * K, OY + y * K)
 
-def quad(p0, c, p1, n=24):
+# warm glow behind the pasty
+glow = Image.new('L', (SS, SS), 0)
+ImageDraw.Draw(glow).ellipse([SS * .14, SS * .2, SS * .86, SS * .8], fill=200)
+glow = glow.filter(ImageFilter.GaussianBlur(170))
+img = Image.composite(Image.new('RGB', (SS, SS), (255, 196, 64)), img, glow)
+d = ImageDraw.Draw(img)
+
+def quad(p0, c, p1, n=60):
     return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0],
              (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1]) for t in (i / n for i in range(n + 1))]
 
-def path(start, *segs):
-    """segs: (ctrl, end) for a quadratic curve, or (end,) for a line. Units are symbol units."""
-    pts, cur = [start], start
-    for s in segs:
-        pts += quad(cur, s[0], s[1])[1:] if len(s) == 2 else [s[0]]
-        cur = s[-1]
-    return [P(*p) for p in pts]
+def vgrad(mask, top_y, bot_y, stops):
+    """Fill the mask with a vertical gradient through the given (offset, rgb) stops."""
+    g = Image.new('RGB', (SS, SS))
+    gd = ImageDraw.Draw(g)
+    for y in range(int(top_y), int(bot_y) + 1):
+        t = (y - top_y) / max(1, bot_y - top_y)
+        for (o0, c0), (o1, c1) in zip(stops, stops[1:]):
+            if o0 <= t <= o1:
+                f = (t - o0) / (o1 - o0)
+                gd.line([(0, y), (SS, y)], fill=tuple(int(a + (b - a) * f) for a, b in zip(c0, c1)))
+                break
+    img.paste(g, (0, 0), mask)
 
-def circle(x, y, r, fill, outline=None, w=0):
-    (a, b), (c, e) = P(x - r, y - r), P(x + r, y + r)
-    d.ellipse([a, b, c, e], fill=fill, outline=outline, width=W(w) if outline else 0)
+BROWN = (165, 98, 11)
+# shadow
+sh = Image.new('L', (SS, SS), 0)
+ImageDraw.Draw(sh).ellipse([*P(22, 116), *P(198, 136)], fill=150)
+img = Image.composite(Image.new('RGB', (SS, SS), (4, 28, 36)), img, sh.filter(ImageFilter.GaussianBlur(28)))
+# body
+body = quad((12, 116), (14, 50), (110, 34))[:-1] + quad((110, 34), (206, 50), (208, 116))[:-1] + quad((208, 116), (110, 132), (12, 116))
+body = [P(*p) for p in body]
+m = Image.new('L', (SS, SS), 0); ImageDraw.Draw(m).polygon(body, fill=255)
+vgrad(m, P(0, 34)[1], P(0, 132)[1], [(0, (255, 233, 138)), (.6, (242, 180, 44)), (1, (196, 122, 16))])
+d = ImageDraw.Draw(img)
+d.line(body + [body[0]], fill=BROWN, width=int(3 * K), joint='curve')
+# crimp along the top
+for i in range(23):
+    t = i / 22
+    x = (1 - t) ** 2 * 16 + 2 * (1 - t) * t * 110 + t * t * 204
+    y = (1 - t) ** 2 * 112 + 2 * (1 - t) * t * -20 + t * t * 112 + 2
+    ang = math.radians((t - .5) * 120)
+    pts = [P(x + 7 * math.cos(a) * math.cos(ang) - 5.5 * math.sin(a) * math.sin(ang),
+             y + 7 * math.cos(a) * math.sin(ang) + 5.5 * math.sin(a) * math.cos(ang)) for a in (j / 40 * math.tau for j in range(40))]
+    cm = Image.new('L', (SS, SS), 0); ImageDraw.Draw(cm).polygon(pts, fill=255)
+    ys = [p[1] for p in pts]
+    vgrad(cm, min(ys), max(ys), [(0, (255, 241, 166)), (1, (224, 155, 30))])
+    d = ImageDraw.Draw(img)
+    d.line(pts + [pts[0]], fill=BROWN, width=int(1.4 * K), joint='curve')
+# steam vents and shine
+for cx, cy in ((60, 92), (100, 86), (140, 92)):
+    d.line([P(*p) for p in quad((cx, cy), (cx + 8, cy - 6), (cx + 16, cy), 20)], fill=(196, 128, 40), width=int(3 * K), joint='curve')
+shine = Image.new('L', (SS, SS), 0)
+ImageDraw.Draw(shine).line([P(*p) for p in quad((40, 104), (60, 70), (100, 62), 30)], fill=125, width=int(6 * K), joint='curve')
+img = Image.composite(Image.new('RGB', (SS, SS), (255, 255, 255)), img, shine)
+d = ImageDraw.Draw(img)
 
-def shape(pts, fill, outline, w):
-    d.polygon(pts, fill=fill)
-    d.line(pts + [pts[0]], fill=outline, width=W(w), joint='curve')
-
-INK, SKIN, SKIN_D = (29, 42, 46), (247, 205, 164), (201, 148, 106)
-HAIR, HAIR_D = (122, 74, 42), (79, 47, 26)
-CARDI, CARDI_D = (200, 80, 107), (140, 47, 71)
-GOLD, GOLD_D = (245, 183, 0), (168, 123, 0)
-
-(a, b), (c, e) = P(-14, 0), P(14, 6)
-d.ellipse([a, b, c, e], fill=(5, 30, 38))                                                   # shadow
-shape(path((-11, 2), ((-12.5, -16), (0, -16.5)), ((12.5, -16), (11, 2))), CARDI, CARDI_D, 1.2)  # cardigan
-d.line([P(0, -15.5), P(0, 1)], fill=CARDI_D, width=W(1))
-shape(path((-5, -16), ((0, -11.5),), ((5, -16),)), (255, 246, 232), (217, 201, 174), .6)       # collar
-for x, y in [(-5, -15.6), (-3.33, -14.32), (-1.67, -13.55), (0, -13.3), (1.67, -13.55), (3.33, -14.32), (5, -15.6)]:
-    circle(x, y, .8, (255, 250, 240), (201, 185, 154), .4)                                    # pearls
-circle(0, -7, 1, GOLD); circle(0, -2.5, 1, GOLD)
-d.line(path((8.5, -6), ((11.5, -12), (14.5, -6))), fill=GOLD_D, width=W(1.1), joint='curve')   # bag handle
-(a, b), (c, e) = P(7.5, -6.5), P(15.5, 0)
-d.rounded_rectangle([a, b, c, e], radius=W(1.6), fill=GOLD, outline=GOLD_D, width=W(1))      # handbag
-circle(0, -36.5, 5.2, HAIR, HAIR_D, 1.1)                                                      # bun
-d.line(path((-3, -38), ((0, -40), (3, -38))), fill=HAIR_D, width=W(.7), joint='curve')
-circle(0, -25, 10, SKIN, SKIN_D, 1)                                                           # face
-shape(path((-11, -24), ((-13.8, -26.5), (-12, -29)), ((-13, -33), (-8.5, -34)), ((-6, -37), (-2.5, -35.5)),
-           ((0, -37.5), (2.5, -35.5)), ((6, -37), (8.5, -34)), ((13, -33), (12, -29)), ((13.8, -26.5), (11, -24)),
-           ((10.2, -27.5), (6.5, -29.5)), ((2, -27.5), (-1.5, -30.5)), ((-6, -28), (-9, -28.5)),
-           ((-10.5, -26.5), (-11, -24))), HAIR, HAIR_D, 1.1)                                  # hair: short curly set
-for ex in (-4, 4):
-    circle(ex, -23.5, 3.1, (250, 228, 205), INK, .9)                                          # glasses
-    circle(ex, -23.3, 1.15, INK)
-d.line(path((-.9, -23.8), ((0, -24.6), (.9, -23.8))), fill=INK, width=W(.8), joint='curve')
-for sx in (-1, 1):                                                                            # laughter lines
-    d.line([P(sx * 7.5, -24.4), P(sx * 8.7, -25.2)], fill=SKIN_D, width=W(.6))
-    d.line([P(sx * 7.5, -22.8), P(sx * 8.7, -22.3)], fill=SKIN_D, width=W(.6))
-for ex in (-7, 7):
-    circle(ex, -19.2, 1.9, (243, 170, 150))                                                   # cheeks
-d.line(path((-3.2, -18.8), ((0, -16), (3.2, -18.8))), fill=INK, width=W(1.3), joint='curve')  # smile
+# sparkles
+def sparkle(x, y, r):
+    pts = []
+    for k in range(8):
+        a = k * math.pi / 4 - math.pi / 2
+        rr = r if k % 2 == 0 else r * .28
+        pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
+    d.polygon(pts, fill=(255, 247, 200))
+sparkle(SS * .2, SS * .25, 110); sparkle(SS * .8, SS * .3, 80); sparkle(SS * .83, SS * .75, 95); sparkle(SS * .17, SS * .72, 60)
 
 img = img.resize((S, S), Image.LANCZOS)
 out = os.path.join(os.path.dirname(__file__), '..', 'assets')
