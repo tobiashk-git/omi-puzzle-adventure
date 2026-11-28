@@ -1,0 +1,15 @@
+{
+  "name": "Omi's Puzzle Adventure",
+  "short_name": "Omi's Puzzles",
+  "description": "Walk from Truro to Portscatho solving puzzles to win the Golden Pasty.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a3442",
+  "theme_color": "#0a3442",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
