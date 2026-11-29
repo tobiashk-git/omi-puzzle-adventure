@@ -1,5 +1,5 @@
 /* Offline play. Bump VERSION on every deploy. */
-const VERSION = 'omi-puzzles-v12';
+const VERSION = 'omi-puzzles-v13';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'assets/icon-180.png', 'assets/icon-192.png', 'assets/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 /* only clear this game's own old caches: other apps share this origin */

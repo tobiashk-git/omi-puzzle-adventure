@@ -150,6 +150,21 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
 .card.nope{animation:nope .3s}
 @keyframes nope{25%{margin-left:-5px}75%{margin-left:5px}}
 
+/* ---------- Memory pairs ---------- */
+.mp{position:absolute;inset:0;display:grid;justify-content:center;align-content:center;gap:var(--g)}
+.mpc{width:var(--cw);height:calc(var(--cw)*1.2);padding:0;border:0;background:none;perspective:700px;cursor:pointer}
+.mpi{position:relative;display:block;width:100%;height:100%;transition:transform .35s ease;transform-style:preserve-3d}
+.mpc.up .mpi{transform:rotateY(180deg)}
+.mpb,.mpf{position:absolute;inset:0;border-radius:calc(var(--cw)*.16);backface-visibility:hidden;-webkit-backface-visibility:hidden;box-sizing:border-box;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 rgba(0,0,0,.28)}
+.mpb{background:repeating-linear-gradient(45deg,#1c7088 0 6px,#155a6e 6px 12px);border:3px solid #f4e4bd}
+.mpb::after{content:"";width:34%;height:22%;border-radius:50% 50% 12% 12%;background:#f5b700;opacity:.55}
+.mpf{background:#fffdf6;border:2px solid #d9d2c0;transform:rotateY(180deg);font-size:calc(var(--cw)*.56);line-height:1}
+.mpc.done .mpf{background:#fff3b0;border-color:#f5b700;animation:mpPop .4s ease}
+.mpc.miss .mpf{border-color:#e4473c;border-width:3px}
+@keyframes mpPop{50%{transform:rotateY(180deg) scale(1.12)}}
+.cave .ring{fill:#3b3530!important;stroke:#14262c}
+
 /* ---------- Word riddle ---------- */
 .wd{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px}
 .wgrid{display:grid;gap:6px;margin:auto 0}
@@ -357,8 +372,8 @@ function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 const STOPS = [
   { id: 'truro', name: 'Truro', x: 70, y: 82, type: 'solitaire', dx: -16, dy: 5, anchor: 'end',
     blurb: "Cornwall's only city, under the three spires of the cathedral. Omi sets off with a pack of cards in a pocket." },
-  { id: 'malpas', name: 'Malpas', x: 124, y: 160, type: 'word', dx: -16, dy: 4, anchor: 'end',
-    blurb: 'A quiet riverside village where the Truro and Tresillian rivers meet. A word riddle is chalked on the quay.' },
+  { id: 'malpas', name: 'Malpas', x: 124, y: 160, type: 'pairs', dx: -16, dy: 4, anchor: 'end',
+    blurb: 'A quiet riverside village where the Truro and Tresillian rivers meet. Someone has left a game of pairs laid out on the quay.' },
   { id: 'feock', name: 'Feock', x: 92, y: 262, type: 'arrows', dx: -16, dy: 4, anchor: 'end',
     blurb: 'Narrow lanes twist down to the creeks. Clear the jumbled signposts to find the way through.' },
   { id: 'ferry', name: 'King Harry Ferry', x: 160, y: 302, type: 'water', dx: -14, dy: 24, anchor: 'end',
@@ -371,16 +386,21 @@ const STOPS = [
     blurb: 'A little fishing village on Gerrans Bay. The Golden Pasty is hidden somewhere here. Solve every puzzle in the village to find it.' },
 ];
 const SPOTS = [
-  { id: 'porthcurnick', name: 'Porthcurnick Beach', type: 'word', x: 214, y: 100, dx: -14, dy: 5, anchor: 'end' },
+  { id: 'porthcurnick', name: 'Porthcurnick Beach', type: 'pairs', x: 214, y: 100, dx: -14, dy: 5, anchor: 'end' },
   { id: 'pednvadan', name: 'Pednvadan Point', type: 'arrows', x: 300, y: 196, dx: 0, dy: -20, anchor: 'middle' },
   { id: 'plume', name: 'The Plume of Feathers', type: 'solitaire', x: 150, y: 250, dx: 0, dy: -20, anchor: 'middle' },
   { id: 'harbour', name: 'The Harbour', type: 'water', x: 236, y: 322, dx: 16, dy: 26, anchor: 'start' },
   { id: 'square', name: 'The Square', type: 'mahjong', x: 156, y: 362, dx: 8, dy: 26, anchor: 'middle' },
   { id: 'towan', name: 'Towan Beach', type: 'shapes', x: 188, y: 500, dx: -14, dy: 5, anchor: 'end' },
 ];
+// Optional extra on the Portscatho map: not needed for the Golden Pasty.
+const CAVE = { id: 'cave', name: "Smugglers' Cave", type: 'word', x: 310, y: 84, dx: 0, dy: -20, anchor: 'middle' };
+const CAVE_K = 2.5;
 const PUZ = {
   solitaire: { title: 'Cathedral Patience', icon: '🃏', make: (...a) => Solitaire(...a),
     how: 'Build each suit from Ace up to King on the four piles at the top. Tap a card to move it and it jumps to the best spot. Stack cards downwards in alternating colours. Tap the deck to draw. Only a King can go into an empty column.' },
+  pairs: { title: 'Memory Pairs', icon: '🐚', make: (...a) => Pairs(...a),
+    how: 'Tap two cards to turn them over. If the pictures match, they stay face up. If not, they turn back, so try to remember where each picture was. Find every pair to win. Stuck? Tap Peek for a quick look at all the cards.' },
   word: { title: 'Word Riddle', icon: '🔤', make: (...a) => Wordle(...a),
     how: 'Guess the hidden five-letter word in six tries. Green means right letter, right place. Yellow means the letter is in the word but somewhere else. Grey means it is not in the word.' },
   arrows: { title: 'Lane Escape', icon: '➡️', make: (...a) => Arrows(...a),
@@ -691,6 +711,8 @@ function buildAreaBase() {
   <path d="M244 326 C256 336 262 348 258 360" stroke="#8d8a84" stroke-width="6" fill="none" stroke-linecap="round"/>
   <g transform="translate(272 350) rotate(-12)"><path d="M-9 -2 L9 -2 L6 4 L-6 4Z" fill="#fff" stroke="#36515a"/><path d="M0 -2 L0 -14 L7 -4Z" fill="#d2423a"/></g>
   <g transform="translate(300 420) rotate(8)"><path d="M-9 -2 L9 -2 L6 4 L-6 4Z" fill="#f5b700" stroke="#36515a"/><path d="M0 -2 L0 -13 L6 -4Z" fill="#fff"/></g>
+  <path d="M266 76 C268 52 296 40 322 44 C348 50 358 72 350 96 C342 116 312 122 290 116 C270 108 264 94 266 76Z" fill="#8d8478" stroke="#6b6359" stroke-width="2.5"/>
+  <path d="M276 102 C290 112 320 114 340 102" stroke="#6b6359" stroke-width="2" fill="none" opacity=".6"/>
   <text class="lbl sea" x="292" y="470" text-anchor="middle">GERRANS BAY</text>`;
 }
 function showArea() {
@@ -700,12 +722,14 @@ function showArea() {
   let h = areaBase;
   const free = save.mode === 'free';
   $('#areaBack').innerHTML = free ? '&lsaquo; Home' : '&lsaquo; Map';
-  SPOTS.forEach((sp, i) => {
+  const spotSVG = (sp, i, kind, k) => {
     const st = save.area[sp.id] && !free ? 'done' : 'current';
     const icon = `<text y="5" text-anchor="middle" style="font-size:12px">${PUZ[sp.type].icon}</text>`;
     const tick = `<g transform="translate(8 -8)"><circle r="4.2" fill="#3aa05a" stroke="#fff" stroke-width=".9"/><path d="M-2 0 L-.6 1.5 L2.2 -1.5" stroke="#fff" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`;
-    h += nodeSVG(sp, st, i, 'spot', SPOT_K).replace('<path d="M-5 0 L-1.5 4 L5.5 -4" stroke="#14262c" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', icon + tick).replace(`<text y="4.5" text-anchor="middle" style="font-family:var(--display);font-size:12px" fill="#14262c">${i + 1}</text>`, `<text y="5" text-anchor="middle" style="font-size:12px">${PUZ[sp.type].icon}</text>`).replace('class="pulse"', 'class="pulse" style="opacity:.5"');
-  });
+    return nodeSVG(sp, st, i, kind, k).replace('<path d="M-5 0 L-1.5 4 L5.5 -4" stroke="#14262c" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>', icon + tick).replace(`<text y="4.5" text-anchor="middle" style="font-family:var(--display);font-size:12px" fill="#14262c">${i + 1}</text>`, `<text y="5" text-anchor="middle" style="font-size:12px">${PUZ[sp.type].icon}</text>`).replace('class="pulse"', 'class="pulse" style="opacity:.5"');
+  };
+  SPOTS.forEach((sp, i) => { h += spotSVG(sp, i, 'spot', SPOT_K); });
+  h += spotSVG(CAVE, 0, 'cave', CAVE_K).replace('class="node ', 'class="node cave ');
   const n = SPOTS.filter(p => save.area[p.id]).length;
   const all = n === SPOTS.length || free;
   h += `<g id="pastyNode" transform="translate(80 420)" role="button" aria-label="Golden Pasty" style="cursor:pointer">
@@ -715,6 +739,7 @@ function showArea() {
   h += `<g transform="translate(80 356)"><use href="#omiSym" x="-15" y="-25" width="30" height="30"/></g>`;
   const svg = $('#areasvg'); svg.innerHTML = CLIP('clipArea') + `<g clip-path="url(#clipArea)">${h}</g>`;
   svg.querySelectorAll('[data-spot]').forEach(g => g.addEventListener('click', () => onSpot(+g.dataset.spot)));
+  svg.querySelector('[data-cave]').addEventListener('click', onCave);
   $('#pastyNode').addEventListener('click', () => { if (all) showEnding(false); else toast(`Solve all ${SPOTS.length} village puzzles first`); });
   $('#areaProg').textContent = free ? 'Free play · pick any puzzle' : all ? 'Every puzzle solved!' : `${n} of ${SPOTS.length} village puzzles solved`;
 }
@@ -735,6 +760,26 @@ function onSpot(i) {
   sh.hidden = false;
   $('#spotGo').onclick = () => playSpot(sp);
   sh.querySelector('.close').onclick = () => sh.hidden = true;
+}
+function onCave() {
+  const sh = $('#areaSheet'), done = !!save.area.cave && save.mode !== 'free', P = PUZ[CAVE.type];
+  sh.innerHTML = `<button class="close" aria-label="Close">&times;</button><div class="kicker">${done ? 'Conquered · ' : ''}Optional · brave adventurers only</div><h3>${CAVE.name}</h3>
+    <p>A dark sea cave under the cliffs, where the trickiest puzzle in Cornwall hides. You don't need it to find the Golden Pasty. Only the brave go in!</p>
+    <div class="row"><div class="ptype"><i>${P.icon}</i>${P.title}</div><button class="btn small" id="spotGo">${done ? 'Go in again' : 'Go in'}</button></div>`;
+  sh.hidden = false;
+  $('#spotGo').onclick = playCave;
+  sh.querySelector('.close').onclick = () => sh.hidden = true;
+}
+function playCave() {
+  openPuzzle({
+    type: CAVE.type, level: 3, title: CAVE.name, dots: null, tag: 'BRAVE ADVENTURERS ONLY',
+    onBack: () => showArea(),
+    onWin: () => {
+      const first = !save.area.cave; save.area.cave = true; persist();
+      modal({ icon: '🏴‍☠️', title: first ? 'Cave conquered!' : 'Solved again!', body: first ? `Omi cracked the ${PUZ[CAVE.type].title} in ${CAVE.name}. Very brave!` : 'Brave as ever. Fancy another?',
+        buttons: [{ label: 'Back to Portscatho', fn: () => showArea() }, { label: 'Play another', fn: playCave }] });
+    },
+  });
 }
 $('#areaBack').onclick = () => save.mode === 'free' ? showTitle() : showMap();
 
@@ -974,7 +1019,67 @@ function Solitaire(stage, level, api) {
 }
 
 /* ======================================================================
-   PUZZLE 2: Word Riddle (guess the five-letter word)
+   PUZZLE 2: Memory Pairs (turn over two cards, find the matching pictures)
+   ====================================================================== */
+const PAIR_PICS = ['🥧', '🐚', '🦀', '⛵', '🐟', '🐬', '🦭', '⚓', '🍦', '🐙', '🦞', '🌻', '🫖', '🐄', '🌈'];
+function Pairs(stage, level, api) {
+  const [C, R] = [[3, 4], [4, 4], [4, 5], [5, 6]][level] || [4, 4];
+  const N = C * R / 2;
+  const wrap = el('div', 'mp'); stage.appendChild(wrap);
+  let cards, open, matched, tries, busy, timers = [];
+  const later = (f, ms) => timers.push(setTimeout(f, ms));
+  const status = () => api.status(`Pairs ${matched} of ${N} · ${tries} ${tries === 1 ? 'try' : 'tries'}`);
+  function deal() {
+    timers.forEach(clearTimeout); timers = [];
+    const deck = shuffle(shuffle(PAIR_PICS.slice()).slice(0, N).flatMap(p => [p, p]));
+    wrap.innerHTML = ''; open = []; matched = 0; tries = 0; busy = false;
+    cards = deck.map(pic => {
+      const b = el('button', 'mpc', `<span class="mpi"><span class="mpb"></span><span class="mpf">${pic}</span></span>`);
+      b.setAttribute('aria-label', 'Card');
+      const c = { pic, el: b, up: false, done: false };
+      b.onclick = () => flip(c);
+      wrap.appendChild(b); return c;
+    });
+    layout(); status();
+  }
+  function layout() {
+    const W = stage.clientWidth, H = stage.clientHeight, g = C > 4 ? 7 : 10;
+    const cw = Math.floor(Math.min(110, (W - 8 - (C - 1) * g) / C, (H - 8 - (R - 1) * g) / R / 1.2));
+    wrap.style.setProperty('--cw', cw + 'px'); wrap.style.setProperty('--g', g + 'px');
+    wrap.style.gridTemplateColumns = `repeat(${C}, ${cw}px)`;
+  }
+  const turn = (c, up) => { c.up = up; c.el.classList.toggle('up', up); };
+  function flip(c) {
+    if (busy || c.up || c.done || !$('#modal').hidden) return;
+    turn(c, true); open.push(c);
+    if (open.length < 2) return;
+    tries++;
+    const [a, b] = open; open = [];
+    if (a.pic === b.pic) {
+      a.done = b.done = true; matched++;
+      later(() => { a.el.classList.add('done'); b.el.classList.add('done'); }, 320);
+      status();
+      if (matched === N) later(() => api.win(), 800);
+    } else {
+      busy = true; status();
+      later(() => { a.el.classList.add('miss'); b.el.classList.add('miss'); }, 330);
+      later(() => { [a, b].forEach(x => { x.el.classList.remove('miss'); turn(x, false); }); busy = false; }, 1000);
+    }
+  }
+  function peek() {
+    if (busy) return;
+    busy = true;
+    const down = cards.filter(c => !c.done && !c.up);
+    down.forEach(c => turn(c, true));
+    later(() => { down.forEach(c => turn(c, false)); busy = false; }, 1400);
+  }
+  api.tools([{ label: '👀 Peek', fn: peek }, { label: '🔀 New deal', fn: deal }]);
+  deal();
+  return { resize: layout, destroy() { timers.forEach(clearTimeout); } };
+}
+
+/* ======================================================================
+   Word Riddle (guess the five-letter word): now only in the Portscatho cave
    ====================================================================== */
 const WORDS = ('PASTY SCONE CREAM BEACH WAVES SHELL CLIFF OCEAN CRABS BOATS SANDY TIDES STORM CLOUD SUNNY ' +
   'HOUSE TRAIN BREAD APPLE GRAPE LEMON MANGO PEACH BERRY HONEY SUGAR TOAST PIZZA CHAIR TABLE LIGHT NIGHT ' +
