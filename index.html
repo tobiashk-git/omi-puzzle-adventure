@@ -38,7 +38,7 @@ button{font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-
 button:focus-visible{outline:3px solid var(--gorse);outline-offset:2px}
 #app{position:fixed;top:0;left:0;right:0;height:var(--vh,100%);overflow:hidden;background:var(--deep)}
 .screen{position:absolute;inset:0;display:flex;flex-direction:column;
-  padding-top:max(8px,calc(env(safe-area-inset-top,0px) * 1.6)); /* iOS blurs what sits close under its status bar */padding-bottom:max(8px,var(--sb,env(safe-area-inset-bottom,0px)));
+  padding-top:max(8px,calc(env(safe-area-inset-top,0px) * 1.6)); /* iOS blurs what sits close under its status bar */padding-bottom:max(16px,var(--sb,env(safe-area-inset-bottom,0px)));
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01em;text-wrap:balance}
 
@@ -1625,11 +1625,14 @@ function fitHeight() {
   pr.style.cssText = 'position:absolute;visibility:hidden;height:env(safe-area-inset-top,0px)';
   document.body.appendChild(pr); const bar = pr.offsetHeight; pr.remove();
   const gap = screen.height - innerHeight, short = navigator.standalone && innerHeight > innerWidth && bar > 0 && gap >= 20 && gap <= bar + 6;
-  doc.style.setProperty('--vh', innerHeight + 'px');
+  // Use the smallest height the browser reports, so nothing is laid out below what is actually visible.
+  const vv = window.visualViewport, h = Math.min(innerHeight, doc.clientHeight || innerHeight, vv ? Math.round(vv.height) : innerHeight);
+  doc.style.setProperty('--vh', h + 'px');
   if (short) doc.style.setProperty('--sb', '0px'); else doc.style.removeProperty('--sb');
 }
 fitHeight();
 addEventListener('resize', fitHeight);
+if (window.visualViewport) visualViewport.addEventListener('resize', fitHeight);
 addEventListener('orientationchange', () => { setTimeout(fitHeight, 120); setTimeout(fitHeight, 500); });
 /* Offline play once installed (only on the real site, not inside the claude.ai viewer). */
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.includes('claude')) {
