@@ -59,6 +59,9 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
 #title p{color:#bfe3df;margin:0;font-size:16px;max-width:300px;line-height:1.4}
 .route{font-family:var(--display);color:var(--gorse);font-size:15px;letter-spacing:.06em;text-transform:uppercase}
 .titleOmi{width:150px;height:150px;animation:bob 2.4s ease-in-out infinite}
+.linkBtn{background:none;border:0;color:#8fbab6;font-size:14px;font-weight:800;text-decoration:underline;text-underline-offset:3px;padding:10px 14px;margin-top:2px}
+.btn.danger{background:var(--red);color:#fff;box-shadow:0 5px 0 #8e2a24}
+.btn.danger:active{box-shadow:0 2px 0 #8e2a24}
 .titleBtns{display:flex;flex-direction:column;gap:14px;align-items:center;margin-top:6px}
 @keyframes bob{50%{transform:translateY(-8px)}}
 
@@ -251,6 +254,7 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
     <div class="titleBtns">
       <button class="btn" id="startBtn">Start the adventure</button>
       <button class="btn ghost" id="resetBtn" hidden>New adventure</button>
+      <button class="linkBtn" id="wipeBtn" hidden>Reset game</button>
     </div>
   </section>
 
@@ -728,6 +732,7 @@ function showTitle() {
   $('#startBtn').textContent = started ? 'Continue the adventure' : 'Start the adventure';
   $('#resetBtn').hidden = !started;
   $('#resetBtn').textContent = save.pasties > 0 ? 'Choose a mode' : 'New adventure';
+  $('#wipeBtn').hidden = !started && !(save.pasties > 0) && !(save.solved > 0);
 }
 $('#startBtn').onclick = () => save.mode === 'free' ? showArea() : showMap();
 function confirmReset() {
@@ -773,6 +778,19 @@ function pastyMenu() {
   $('#mBody').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { $('#modal').hidden = true; startMode(b.dataset.mode); });
 }
 ['#mapPasty', '#areaPasty'].forEach(id => $(id).onclick = pastyMenu);
+// Full reset: wipes everything, Golden Pasties included. Asks twice.
+function wipeGame() {
+  const n = save.pasties || 0;
+  modal({ icon: '⚠️', title: 'Reset the whole game?',
+    body: 'This clears <b>everything</b>: ' + (n ? `your ${n > 1 ? n + ' Golden Pasties' : 'Golden Pasty'}, ` : '') +
+      `the journey, ${save.solved || 0} puzzles solved and the extra modes. Omi goes right back to the start in Truro. It can't be undone.`,
+    buttons: [{ label: 'Keep my game', cls: 'btn' }, { label: 'Reset everything', cls: 'btn ghost small', fn: () => setTimeout(() =>
+      modal({ icon: '🥧', title: 'Are you sure?', body: n ? 'The Golden Pasty will be gone and you will need to find it again.' : 'All progress will be gone.',
+        buttons: [{ label: 'No, keep it', cls: 'btn' }, { label: 'Yes, reset the game', cls: 'btn danger small', fn: () => {
+          save = freshSave(); persist(); showTitle(); toast('Game reset. Back to Truro!', 2400);
+        } }] }), 60) }] });
+}
+$('#wipeBtn').onclick = wipeGame;
 $('#resetBtn').onclick = () => save.pasties > 0 ? chooseMode() : confirmReset();
 $('#endMap').onclick = () => save.mode === 'free' ? showArea() : showMap();
 function drawPasty() {
