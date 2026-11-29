@@ -65,6 +65,10 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
 /* ---------- Map ---------- */
 #map,#area{background:var(--deep)}
 .maphead{display:flex;align-items:center;gap:12px;padding-bottom:8px;color:var(--foam)}
+.pastyBtn{margin-left:auto;flex:none;width:52px;height:44px;border-radius:12px;background:rgba(245,183,0,.16);border:1px solid rgba(245,183,0,.5);padding:6px 7px}
+.pastyBtn svg{width:100%;height:100%;display:block}
+.pastyBtn:active{background:rgba(245,183,0,.32)}
+.undoBtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:12px}
 .maphead h2{font-size:22px;line-height:1.05}
 .maphead p{margin:2px 0 0;font-size:13px;color:#a9d3cf;font-weight:800;letter-spacing:.03em}
 .mapwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
@@ -122,7 +126,7 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
 .mbox p{margin:0 0 18px;line-height:1.45;color:#3b4a4d;font-size:16px}
 .mbtns{display:flex;flex-direction:column;gap:10px;align-items:center}
 .mbtns .btn.ghost{color:var(--ink);border-color:rgba(20,38,44,.25)}
-#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);background:var(--ink);color:var(--foam);
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) * 1.6 + 66px);transform:translateX(-50%);background:var(--ink);color:var(--foam);
   padding:10px 18px;border-radius:30px;font-weight:800;font-size:15px;z-index:120;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap}
 #toast.show{opacity:1}
 .confetti{position:fixed;top:-20px;width:10px;height:14px;z-index:110;pointer-events:none;border-radius:2px;animation:fall linear forwards}
@@ -255,6 +259,7 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
     <div class="maphead">
       <button class="iconbtn" id="mapHome" aria-label="Title screen">&#8962;</button>
       <div><h2>The road to Portscatho</h2><p id="mapProg"></p></div>
+      <button class="pastyBtn" id="mapPasty" aria-label="Golden Pasty menu" hidden><svg viewBox="4 20 212 120" aria-hidden="true"><path d="M12 116 Q14 50 110 34 Q206 50 208 116 Q110 132 12 116Z" fill="#f5b700" stroke="#a5620b" stroke-width="9" stroke-linejoin="round"/><path d="M34 98 Q110 6 186 98" stroke="#a5620b" stroke-width="9" fill="none" stroke-dasharray="1 17" stroke-linecap="round"/></svg></button>
     </div>
     <div class="mapwrap"><svg id="mapsvg" viewBox="0 0 360 600" preserveAspectRatio="xMidYMid meet"></svg></div>
     <div class="sheet" id="sheet" hidden></div>
@@ -265,6 +270,7 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
     <div class="maphead">
       <button class="iconbtn" id="areaBack" aria-label="Back to the map">&lsaquo; Map</button>
       <div><h2>Portscatho</h2><p id="areaProg"></p></div>
+      <button class="pastyBtn" id="areaPasty" aria-label="Golden Pasty menu" hidden><svg viewBox="4 20 212 120" aria-hidden="true"><path d="M12 116 Q14 50 110 34 Q206 50 208 116 Q110 132 12 116Z" fill="#f5b700" stroke="#a5620b" stroke-width="9" stroke-linejoin="round"/><path d="M34 98 Q110 6 186 98" stroke="#a5620b" stroke-width="9" fill="none" stroke-dasharray="1 17" stroke-linecap="round"/></svg></button>
     </div>
     <div class="mapwrap"><svg id="areasvg" viewBox="0 0 360 600" preserveAspectRatio="xMidYMid meet"></svg></div>
     <div class="sheet" id="areaSheet" hidden></div>
@@ -404,7 +410,7 @@ function modal(o) {
   setTimeout(() => bx.firstChild && bx.firstChild.focus({ preventScroll: true }), 50);
 }
 let toastT;
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), 1600); }
+function toast(t, ms = 1600) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms); }
 function confetti(n = 46) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cols = ['#f5b700', '#ffffff', '#1d1d1d', '#e6453a', '#3aa05a', '#4fb3d9', '#d98e1f'];
@@ -444,7 +450,7 @@ function openPuzzle(o) {
     toast,
     win: () => {
       if (finished) return; finished = true;
-      save.solved = (save.solved || 0) + 1; persist();
+      save.solved = (save.solved || 0) + 1; delete save.undo; persist();   // progress made: no going back now
       confetti();
       setTimeout(() => o.onWin(), 1000);
     },
@@ -584,6 +590,7 @@ function nodeSVG(n, state, i, kind) {
 }
 function showMap(travel) {
   show('map'); $('#sheet').hidden = true;
+  $('#mapPasty').hidden = !(save.pasties > 0);
   if (!mapBase) mapBase = buildMapBase();
   const svg = $('#mapsvg');
   const pts = STOPS.map(s => [s.x, s.y]);
@@ -673,6 +680,7 @@ function buildAreaBase() {
 }
 function showArea() {
   show('area'); $('#areaSheet').hidden = true;
+  $('#areaPasty').hidden = !(save.pasties > 0);
   if (!areaBase) areaBase = buildAreaBase();
   let h = areaBase;
   const free = save.mode === 'free';
@@ -732,11 +740,13 @@ const MODES = [
 ];
 const modeBtnHTML = m => `<button class="modeBtn" data-mode="${m.id}"><i>${m.icon}</i><div><b>${m.name}</b><span>${m.sub}</span></div></button>`;
 function startMode(mode) {
-  save = Object.assign(freshSave(), { seen: save.seen, solved: save.solved, pasties: save.pasties, mode });
+  const before = Object.assign({}, save); delete before.undo;
+  save = Object.assign(freshSave(), { seen: save.seen, solved: save.solved, pasties: save.pasties, mode, undo: before });
   if (mode === 'random') save.plan = randomPlan();
   persist();
   if (mode === 'free') showArea();
-  else { showMap(); toast(mode === 'random' ? 'Random journey: puzzles mixed up!' : 'Classic journey: off to Truro!'); }
+  else showMap();
+  toast('Changed your mind? Tap the pasty to undo', 3200);
 }
 function chooseMode() {
   const midway = !save.won && (save.stage > 0 || save.round > 0);
@@ -744,6 +754,25 @@ function chooseMode() {
     buttons: [{ label: 'Not now', cls: 'btn ghost small' }] });
   $('#mBody').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { $('#modal').hidden = true; startMode(b.dataset.mode); });
 }
+const MODE_NAMES = { classic: 'classic journey', random: 'random journey', free: 'Portscatho free play' };
+function undoMode() {
+  const prev = save.undo; if (!prev) return;
+  save = Object.assign(freshSave(), prev, { seen: save.seen });
+  persist();
+  if (save.won) showEnding(false); else if (save.mode === 'free') showArea(); else showMap();
+  toast('Undone');
+}
+function pastyMenu() {
+  const u = save.undo;
+  const undo = u ? `<button class="btn undoBtn" id="undoGo">↶ Undo</button><p style="margin:-4px 0 14px;font-size:14px">Go back to ${u.won ? 'the Golden Pasty' : 'your ' + (MODE_NAMES[u.mode] || 'journey')}, just as you left it.</p>` : '';
+  const midway = !save.won && (save.stage > 0 || save.round > 0);
+  modal({ icon: '🥧', title: 'Golden Pasty menu',
+    body: undo + (midway ? 'Switching clears your journey so far.' : 'Switch to:') + `<div class="modes">${MODES.map(modeBtnHTML).join('')}</div>`,
+    buttons: [{ label: 'Close', cls: 'btn ghost small' }] });
+  const u2 = $('#undoGo'); if (u2) u2.onclick = () => { $('#modal').hidden = true; undoMode(); };
+  $('#mBody').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { $('#modal').hidden = true; startMode(b.dataset.mode); });
+}
+['#mapPasty', '#areaPasty'].forEach(id => $(id).onclick = pastyMenu);
 $('#resetBtn').onclick = () => save.pasties > 0 ? chooseMode() : confirmReset();
 $('#endMap').onclick = () => save.mode === 'free' ? showArea() : showMap();
 function drawPasty() {
