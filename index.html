@@ -657,10 +657,14 @@ function buildAreaBase() {
   const rng = seeded(42);
   let houses = '';
   const roofs = ['#4d5a62', '#5b6870', '#6b4f3f'];
-  for (let i = 0; i < 46; i++) {
+  // A light scatter of cottages, kept clear of the puzzle spots and their labels.
+  const keepClear = SPOTS.flatMap(sp => [[sp.x, sp.y, 24], [sp.x + sp.dx + (sp.anchor === 'end' ? -40 : sp.anchor === 'start' ? 40 : 0), sp.y + sp.dy - 4, 30]]);
+  for (let i = 0, placed = 0; i < 120 && placed < 16; i++) {
     const x = 120 + rng() * 115, y = 220 + rng() * 170;
-    if (x > 218 + (y - 300) * -.1 && y > 300) continue;
     const w = 12 + rng() * 8;
+    if (x > 218 + (y - 300) * -.1 && y > 300) continue;
+    if (keepClear.some(([cx, cy, r]) => Math.hypot(x + w / 2 - cx, y - cy) < r)) continue;
+    placed++;
     houses += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="0" y="0" width="${w.toFixed(1)}" height="9" fill="#f6f1e4" stroke="#9e978a" stroke-width=".8"/><path d="M-1.5 0 L${(w / 2).toFixed(1)} -7 L${(w + 1.5).toFixed(1)} 0Z" fill="${roofs[Math.floor(rng() * 3)]}"/></g>`;
   }
   return `<defs>
