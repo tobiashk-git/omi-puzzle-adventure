@@ -211,11 +211,25 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
 .tile.nope{animation:nope .3s}
 
 /* ---------- Village & ending ---------- */
-#ending{align-items:center;justify-content:center;text-align:center;gap:14px;color:var(--foam);
+#ending{align-items:center;justify-content:safe center;overflow-y:auto;text-align:center;gap:14px;color:var(--foam);
   background:radial-gradient(90% 60% at 50% 40%,#2a8fa3 0%,var(--sea) 35%,var(--deep) 80%)}
+#ending .again{font-family:var(--display);color:var(--gorse);font-size:15px;letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+.modes{display:flex;flex-direction:column;gap:9px;width:100%;max-width:340px}
+.modeBtn{display:flex;align-items:center;gap:12px;text-align:left;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.2);border-radius:16px;
+  padding:10px 14px;color:var(--foam);min-height:58px}
+.modeBtn:active{background:rgba(255,255,255,.2)}
+.modeBtn i{font-style:normal;font-size:26px;width:32px;text-align:center}
+.modeBtn b{display:block;font-family:var(--display);font-weight:400;font-size:18px;color:#fff}
+.modeBtn span{display:block;font-size:13px;color:#bfe3df;line-height:1.3}
+.mbox .modes{margin-top:4px}
+.mbox .modeBtn{background:#fff;border-color:rgba(20,38,44,.15);color:var(--ink)}
+.mbox .modeBtn b{color:var(--ink)}.mbox .modeBtn span{color:#4f6266}
+.lvls{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
+.lvls .btn{font-size:15px;padding:10px 2px}
+.mixed{display:flex;gap:6px;font-size:22px}
 #ending h1{font-size:clamp(34px,10vw,52px);color:var(--gorse);text-shadow:0 4px 0 rgba(0,0,0,.25)}
 #ending p{margin:0;max-width:320px;line-height:1.45;color:#d3ece8;font-size:17px}
-.pastyWrap{position:relative;width:260px;height:220px;display:flex;align-items:center;justify-content:center}
+.pastyWrap{position:relative;width:260px;height:min(220px,24vh);display:flex;align-items:center;justify-content:center}
 .rays{position:absolute;inset:-30px;background:repeating-conic-gradient(from 0deg,rgba(255,215,90,.35) 0 10deg,transparent 10deg 24deg);
   border-radius:50%;-webkit-mask:radial-gradient(circle,#000 30%,transparent 70%);mask:radial-gradient(circle,#000 30%,transparent 70%);animation:spin 14s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -273,10 +287,9 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;letter-spacing:.01e
     <div class="pastyWrap"><div class="rays"></div><svg id="pastySvg" viewBox="0 0 220 140" aria-hidden="true"></svg></div>
     <h1>The Golden Pasty!</h1>
     <p id="endText"></p>
-    <div class="titleBtns">
-      <button class="btn" id="endMap">Back to the map</button>
-      <button class="btn ghost" id="endReset">Start a new adventure</button>
-    </div>
+    <div class="again">Play again</div>
+    <div class="modes" id="endModes"></div>
+    <button class="btn ghost small" id="endMap">Back to the map</button>
   </section>
 </div>
 
@@ -324,8 +337,10 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 
 /* ================= save ================= */
 const SAVE_KEY = 'omi-puzzle-adventure-v1';
-const freshSave = () => ({ stage: 0, round: 0, area: {}, won: false, seen: {}, solved: 0 });
-let save = (() => { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && typeof s.stage === 'number') return Object.assign(freshSave(), s); } catch (e) { } return freshSave(); })();
+// mode: 'classic' (stops in the usual order), 'random' (the same 18 rounds shuffled across the stops),
+// 'free' (Portscatho free play). Modes other than classic unlock once a Golden Pasty has been found.
+const freshSave = () => ({ stage: 0, round: 0, area: {}, won: false, seen: {}, solved: 0, mode: 'classic', plan: null, pasties: 0 });
+let save = (() => { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && typeof s.stage === 'number') { const o = Object.assign(freshSave(), s); if (o.won && !o.pasties) o.pasties = 1; return o; } } catch (e) { } return freshSave(); })();
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { } }
 
 /* ================= world data ================= */
@@ -381,7 +396,7 @@ function modal(o) {
   $('#mBody').innerHTML = o.body || '';
   const bx = $('#mBtns'); bx.innerHTML = '';
   (o.buttons || [{ label: o.btn || 'OK', fn: o.fn }]).forEach((b, i) => {
-    const e = el('button', 'btn' + (i ? ' ghost small' : ''), b.label);
+    const e = el('button', b.cls || ('btn' + (i ? ' ghost small' : '')), b.label);
     e.onclick = () => { m.hidden = true; b.fn && b.fn(); };
     bx.appendChild(e);
   });
@@ -415,7 +430,7 @@ function openPuzzle(o) {
   puzzleCtx = o;
   $('#pTitle').textContent = o.title;
   $('#pSub').textContent = PUZ[o.type].title;
-  $('#pDots').innerHTML = o.dots ? dotsHTML(o.dots[0], o.dots[1]) : '<span style="font-weight:900;font-size:13px;color:#f5b700;letter-spacing:.08em">VILLAGE PUZZLE</span>';
+  $('#pDots').innerHTML = o.dots ? dotsHTML(o.dots[0], o.dots[1]) : `<span style="font-weight:900;font-size:13px;color:#f5b700;letter-spacing:.08em">${o.tag || 'VILLAGE PUZZLE'}</span>`;
   $('#pStatus').textContent = '';
   const stage = $('#stage'); stage.innerHTML = '';
   $('#tools').innerHTML = '';
@@ -444,17 +459,35 @@ $('#pHelp').onclick = () => puzzleCtx && showHow(puzzleCtx.type);
 let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => current && current.resize && current.resize(), 120); });
 
 /* ================= game flow ================= */
+// Which puzzle a stop's round uses, and how hard. In random mode each type still gets
+// harder every time it comes up (its 1st, 2nd and 3rd appearance on the journey).
+function typeAt(i, r) { return save.mode === 'random' && save.plan ? save.plan[i][r] : STOPS[i].type; }
+function levelAt(i, r) {
+  if (save.mode !== 'random' || !save.plan) return r;
+  const t = save.plan[i][r]; let n = 0;
+  for (let a = 0; a <= i; a++) for (let b = 0; b < 3; b++) if ((a < i || b < r) && save.plan[a][b] === t) n++;
+  return n;
+}
+function randomPlan() {
+  const types = STOPS.filter(s => s.type !== 'area').map(s => s.type);
+  for (let tries = 0; tries < 5000; tries++) {
+    const bag = shuffle(types.flatMap(t => [t, t, t])), plan = [];
+    for (let k = 0; k < bag.length; k += 3) plan.push(bag.slice(k, k + 3));
+    if (plan.every(g => new Set(g).size === 3)) return plan;   // three different puzzles at every stop
+  }
+  return types.map((_, k) => [0, 1, 2].map(j => types[(k + j * 2) % types.length]));
+}
 function playStop(i) {
   const s = STOPS[i];
   const replay = i < save.stage || save.won;
   let round = replay ? 0 : save.round;
   const runRound = () => openPuzzle({
-    type: s.type, level: round, title: s.name, dots: [round, 3],
+    type: typeAt(i, round), level: levelAt(i, round), title: s.name, dots: [round, 3],
     onBack: () => showMap(),
     onWin: () => {
       round++;
       if (!replay) { if (round >= 3) { save.stage = i + 1; save.round = 0; } else save.round = round; persist(); }
-      if (round < 3) modal({ icon: '⭐', title: `Round ${round} of 3 solved!`, body: round === 2 ? 'One more to clear ' + s.name + '. This one is the trickiest.' : 'Nicely done. The next one is a little harder.', btn: 'Next round', fn: runRound });
+      if (round < 3) modal({ icon: '⭐', title: `Round ${round} of 3 solved!`, body: save.mode === 'random' ? `Next up: ${PUZ[typeAt(i, round)].title}.` + (round === 2 ? ` One more to clear ${s.name}.` : '') : round === 2 ? 'One more to clear ' + s.name + '. This one is the trickiest.' : 'Nicely done. The next one is a little harder.', btn: 'Next round', fn: runRound });
       else modal({ icon: '🏅', title: s.name + ' cleared!', body: replay ? 'All three rounds done again.' : `Omi packs up and sets off for ${STOPS[i + 1].name}.`, btn: 'Back to the map', fn: () => showMap(replay ? null : { from: i, to: i + 1 }) });
     },
   });
@@ -468,10 +501,20 @@ function playSpot(sp) {
       const firstTime = !save.area[sp.id];
       save.area[sp.id] = true;
       const n = SPOTS.filter(s => save.area[s.id]).length;
-      if (n === SPOTS.length && !save.won) { save.won = true; persist(); showEnding(true); return; }
+      if (n === SPOTS.length && !save.won) { save.won = true; save.pasties = (save.pasties || 0) + 1; persist(); showEnding(true); return; }
       persist();
       modal({ icon: '⭐', title: 'Solved!', body: firstTime ? `${n} of ${SPOTS.length} Portscatho puzzles solved.` + (n === SPOTS.length - 1 ? ' Just one more to go!' : '') : 'Solved again.', btn: 'Back to Portscatho', fn: () => showArea() });
     },
+  });
+}
+
+const LEVELS = ['Easy', 'Medium', 'Hard', 'Expert'];
+function playFree(sp, level) {
+  openPuzzle({
+    type: sp.type, level, title: sp.name, dots: null, tag: `FREE PLAY · ${LEVELS[level].toUpperCase()}`,
+    onBack: () => showArea(),
+    onWin: () => modal({ icon: '⭐', title: 'Solved!', body: `${PUZ[sp.type].title} on ${LEVELS[level]}. Fancy another?`,
+      buttons: [{ label: 'Play another', fn: () => playFree(sp, level) }, { label: 'Back to Portscatho', fn: () => showArea() }] }),
   });
 }
 
@@ -556,7 +599,7 @@ function showMap(travel) {
   svg.innerHTML = CLIP('clipMap') + `<g clip-path="url(#clipMap)">${h}</g>`;
   svg.querySelectorAll('[data-stop]').forEach(g => g.addEventListener('click', () => onStop(+g.dataset.stop)));
   const doneCount = save.won ? 7 : save.stage;
-  $('#mapProg').textContent = save.won ? 'Adventure complete! Golden Pasty found' : `Stop ${Math.min(save.stage + 1, 7)} of 7 · ${STOPS[Math.min(save.stage, 6)].name}`;
+  $('#mapProg').textContent = (save.won ? 'Adventure complete! Golden Pasty found' : `Stop ${Math.min(save.stage + 1, 7)} of 7 · ${STOPS[Math.min(save.stage, 6)].name}`) + (save.mode === 'random' ? ' · mixed' : '');
   if (travel) {
     const a = STOPS[travel.from], b = STOPS[travel.to], g = $('#omiOnMap');
     const t0 = performance.now(), dur = 1400;
@@ -582,8 +625,12 @@ function onStop(i) {
     const P = PUZ[s.type];
     const done = st === 'done';
     const r = done ? 3 : save.round;
-    sh.innerHTML = `<button class="close" aria-label="Close">&times;</button><div class="kicker">Stop ${i + 1} of 7</div><h3>${s.name}</h3><p>${s.blurb}</p>
-      <div class="row"><div><div class="ptype"><i>${P.icon}</i>${P.title}</div><div class="dots" style="margin-top:8px">${dotsHTML(r, 3)}</div></div>
+    const mixed = save.mode === 'random' && save.plan;
+    const blurb = mixed ? s.blurb.split('. ')[0].replace(/\.?$/, '.') + ' Three mixed puzzles wait here.' : s.blurb;
+    const what = mixed ? `<div class="mixed">${[0, 1, 2].map(k => `<span title="${PUZ[typeAt(i, k)].title}">${PUZ[typeAt(i, k)].icon}</span>`).join('')}</div>`
+      : `<div class="ptype"><i>${P.icon}</i>${P.title}</div>`;
+    sh.innerHTML = `<button class="close" aria-label="Close">&times;</button><div class="kicker">Stop ${i + 1} of 7</div><h3>${s.name}</h3><p>${blurb}</p>
+      <div class="row"><div>${what}<div class="dots" style="margin-top:8px">${dotsHTML(r, 3)}</div></div>
       <button class="btn small" id="goBtn">${done ? 'Play again' : r > 0 ? 'Carry on' : 'Play'}</button></div>`;
     sh.hidden = false;
     $('#goBtn').onclick = () => playStop(i);
@@ -628,12 +675,14 @@ function showArea() {
   show('area'); $('#areaSheet').hidden = true;
   if (!areaBase) areaBase = buildAreaBase();
   let h = areaBase;
+  const free = save.mode === 'free';
+  $('#areaBack').innerHTML = free ? '&lsaquo; Home' : '&lsaquo; Map';
   SPOTS.forEach((sp, i) => {
-    const st = save.area[sp.id] ? 'done' : 'current';
+    const st = save.area[sp.id] && !free ? 'done' : 'current';
     h += nodeSVG(sp, st, i, 'spot').replace(`<text y="4.5" text-anchor="middle" style="font-family:var(--display);font-size:12px" fill="#14262c">${i + 1}</text>`, `<text y="5" text-anchor="middle" style="font-size:12px">${PUZ[sp.type].icon}</text>`).replace('class="pulse"', 'class="pulse" style="opacity:.5"');
   });
   const n = SPOTS.filter(p => save.area[p.id]).length;
-  const all = n === SPOTS.length;
+  const all = n === SPOTS.length || free;
   h += `<g id="pastyNode" transform="translate(80 420)" role="button" aria-label="Golden Pasty" style="cursor:pointer">
      <circle r="30" fill="${all ? '#fff3b0' : 'rgba(255,255,255,.35)'}" stroke="${all ? '#f5b700' : '#7d8a86'}" stroke-width="3" stroke-dasharray="${all ? '0' : '5 4'}"/>
      <text y="9" text-anchor="middle" style="font-size:${all ? 28 : 24}px">${all ? '🥧' : '❓'}</text>
@@ -642,10 +691,19 @@ function showArea() {
   const svg = $('#areasvg'); svg.innerHTML = CLIP('clipArea') + `<g clip-path="url(#clipArea)">${h}</g>`;
   svg.querySelectorAll('[data-spot]').forEach(g => g.addEventListener('click', () => onSpot(+g.dataset.spot)));
   $('#pastyNode').addEventListener('click', () => { if (all) showEnding(false); else toast(`Solve all ${SPOTS.length} village puzzles first`); });
-  $('#areaProg').textContent = all ? 'Every puzzle solved!' : `${n} of ${SPOTS.length} village puzzles solved`;
+  $('#areaProg').textContent = free ? 'Free play · pick any puzzle' : all ? 'Every puzzle solved!' : `${n} of ${SPOTS.length} village puzzles solved`;
 }
 function onSpot(i) {
   const sp = SPOTS[i], P = PUZ[sp.type], sh = $('#areaSheet'), done = !!save.area[sp.id];
+  if (save.mode === 'free') {
+    sh.innerHTML = `<button class="close" aria-label="Close">&times;</button><div class="kicker">Portscatho · free play</div><h3>${sp.name}</h3>
+      <div class="ptype" style="margin:6px 0 4px"><i>${P.icon}</i>${P.title}</div><p>How tricky would you like it?</p>
+      <div class="lvls">${LEVELS.map((l, k) => `<button class="btn small" data-lv="${k}">${l}</button>`).join('')}</div>`;
+    sh.hidden = false;
+    sh.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => playFree(sp, +b.dataset.lv));
+    sh.querySelector('.close').onclick = () => sh.hidden = true;
+    return;
+  }
   sh.innerHTML = `<button class="close" aria-label="Close">&times;</button><div class="kicker">Portscatho${done ? ' · solved' : ''}</div><h3>${sp.name}</h3>
     <p>A tougher ${P.title.toLowerCase()} puzzle, one round only.</p>
     <div class="row"><div class="ptype"><i>${P.icon}</i>${P.title}</div><button class="btn small" id="spotGo">${done ? 'Play again' : 'Play'}</button></div>`;
@@ -653,22 +711,41 @@ function onSpot(i) {
   $('#spotGo').onclick = () => playSpot(sp);
   sh.querySelector('.close').onclick = () => sh.hidden = true;
 }
-$('#areaBack').onclick = () => showMap();
+$('#areaBack').onclick = () => save.mode === 'free' ? showTitle() : showMap();
 
 /* ================= title & ending ================= */
 function showTitle() {
   show('title');
-  const started = save.stage > 0 || save.round > 0 || save.won;
+  const started = save.stage > 0 || save.round > 0 || save.won || save.mode === 'free';
   $('#startBtn').textContent = started ? 'Continue the adventure' : 'Start the adventure';
   $('#resetBtn').hidden = !started;
+  $('#resetBtn').textContent = save.pasties > 0 ? 'Choose a mode' : 'New adventure';
 }
-$('#startBtn').onclick = () => showMap();
+$('#startBtn').onclick = () => save.mode === 'free' ? showArea() : showMap();
 function confirmReset() {
   modal({ icon: '🧭', title: 'Start over?', body: 'Omi goes back to Truro and all progress is cleared.', buttons: [{ label: 'Yes, start over', fn: () => { save = freshSave(); persist(); showMap(); } }, { label: 'Keep my progress' }] });
 }
-$('#resetBtn').onclick = confirmReset;
-$('#endReset').onclick = confirmReset;
-$('#endMap').onclick = () => showMap();
+const MODES = [
+  { id: 'classic', icon: '🗺️', name: 'Classic journey', sub: 'Puzzles in the usual order' },
+  { id: 'random', icon: '🎲', name: 'Random journey', sub: 'Same 18 puzzles, mixed up along the way' },
+  { id: 'free', icon: '🥧', name: 'Portscatho free play', sub: 'Pick any puzzle and how tricky it is' },
+];
+const modeBtnHTML = m => `<button class="modeBtn" data-mode="${m.id}"><i>${m.icon}</i><div><b>${m.name}</b><span>${m.sub}</span></div></button>`;
+function startMode(mode) {
+  save = Object.assign(freshSave(), { seen: save.seen, solved: save.solved, pasties: save.pasties, mode });
+  if (mode === 'random') save.plan = randomPlan();
+  persist();
+  if (mode === 'free') showArea();
+  else { showMap(); toast(mode === 'random' ? 'Random journey: puzzles mixed up!' : 'Classic journey: off to Truro!'); }
+}
+function chooseMode() {
+  const midway = !save.won && (save.stage > 0 || save.round > 0);
+  modal({ icon: '🥧', title: 'Play again', body: (midway ? 'Your journey so far will be cleared.' : '') + `<div class="modes">${MODES.map(modeBtnHTML).join('')}</div>`,
+    buttons: [{ label: 'Not now', cls: 'btn ghost small' }] });
+  $('#mBody').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { $('#modal').hidden = true; startMode(b.dataset.mode); });
+}
+$('#resetBtn').onclick = () => save.pasties > 0 ? chooseMode() : confirmReset();
+$('#endMap').onclick = () => save.mode === 'free' ? showArea() : showMap();
 function drawPasty() {
   const svg = $('#pastySvg');
   const q = (t, p0, p1, p2) => [(1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0], (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]];
@@ -683,7 +760,11 @@ function drawPasty() {
 }
 function showEnding(first) {
   show('ending'); drawPasty();
-  $('#endText').textContent = `From Truro to Portscatho, Omi solved ${Math.max(save.solved || 0, 24)} puzzles and found the Golden Pasty, still warm from the oven. Proper job!`;
+  const n = save.pasties || 1;
+  $('#endText').textContent = `From Truro to Portscatho, Omi solved ${Math.max(save.solved || 0, 24)} puzzles and found the Golden Pasty, still warm from the oven. ` + (n > 1 ? `That's ${n} Golden Pasties now. Proper job!` : 'Proper job!');
+  $('#endMap').textContent = save.mode === 'free' ? 'Back to Portscatho' : 'Back to the map';
+  const box = $('#endModes'); box.innerHTML = MODES.map(modeBtnHTML).join('');
+  box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => startMode(b.dataset.mode));
   confetti(first ? 120 : 60);
   if (first) setTimeout(() => confetti(80), 900);
 }
